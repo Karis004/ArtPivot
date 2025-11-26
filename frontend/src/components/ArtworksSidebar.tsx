@@ -16,7 +16,7 @@ const ArtworksSidebar: React.FC<Props> = ({ periods, artworks, yearToPercent, fo
   const buckets = useMemo(() => {
     const map = new Map<number, Artwork[]>();
     artworks.forEach(a => {
-      const base = Math.floor(a.year / 100) * 100; // 组起始年
+      const base = Math.floor(a.year / 30) * 30; // 组起始年
       const arr = map.get(base) ?? [];
       arr.push(a);
       map.set(base, arr);
