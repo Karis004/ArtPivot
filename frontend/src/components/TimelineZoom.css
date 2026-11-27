@@ -1,0 +1,15 @@
+.timeline-zoom { position: fixed; right: 8px; top: 50%; transform: translateY(-50%); z-index: 10; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #45443f; }
+.timeline-zoom button { border: 0; background: transparent; color: inherit; width: 24px; height: 24px; padding: 0; font: inherit; font-size: 15px; cursor: pointer; opacity: .65; }
+.timeline-zoom button:hover { opacity: 1; }
+.timeline-zoom-track { position: relative; width: 24px; height: 140px; }
+.timeline-zoom-track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; appearance: none; -webkit-appearance: none; writing-mode: vertical-lr; direction: rtl; cursor: ns-resize; }
+.timeline-zoom-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 8px; height: 8px; border: 0; }
+.timeline-zoom-track input::-moz-range-thumb { width: 8px; height: 8px; border: 0; }
+.timeline-zoom-rail { position: absolute; top: 4px; bottom: 4px; left: 50%; width: 1px; background: #8b8980; pointer-events: none; }
+.timeline-zoom-thumb { position: absolute; left: 50%; width: 7px; height: 7px; border-radius: 50%; background: #373631; transform: translate(-50%, -50%); }
+.timeline-zoom-track:focus-within .timeline-zoom-thumb { outline: 1px solid #777; outline-offset: 3px; }
+.timeline-zoom-value { width: 40px; text-align: center; font-size: 10px; font-variant-numeric: tabular-nums; opacity: .65; }
+.timeline-zoom .timeline-zoom-reset { display: flex; align-items: center; justify-content: center; }
+.timeline-zoom button:disabled { opacity: .25; cursor: default; }
+.timeline-zoom button:focus-visible { outline: 1px solid #777; outline-offset: 1px; }
+.timeline-grid-container { overflow-anchor: none; }

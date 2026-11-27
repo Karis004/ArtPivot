@@ -1,5 +1,5 @@
 /// <reference path="./types/ambient.d.ts" />
-import express, { Request, Response } from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import multer from 'multer';
 import fs from 'fs';
@@ -14,6 +14,8 @@ import cloudinaryLib from 'cloudinary';
 import ArtPeriod from './models/ArtPeriod';
 import Artwork from './models/Artwork';
 import AIHistory from './models/AIHistory';
+import { artworkInput, periodInput, InputError } from './validation';
+import { imageUrlUploadHandler } from './imageUrlUpload';
 
 import crypto from 'crypto';
 
@@ -21,7 +23,7 @@ dotenv.config();
 const cloudinary = cloudinaryLib.v2;
 
 const app = express();
-const PORT = 5001;
+const PORT = Number(process.env.PORT) || 5001;
 const MONGO_URI = process.env.MONGODB_URI as string | undefined;
 
 function withDefaultDb(uri?: string, defaultDb = 'ArtPivot') {
@@ -54,6 +56,16 @@ if (!MONGO_URI) {
 
 app.use(cors());
 app.use(express.json());
+
+// Fail promptly instead of allowing Mongoose's command buffer to look like a slow page.
+app.use(['/api/periods', '/api/artworks', '/api/ai/history', '/api/seed'], (_req: Request, res: Response, next: NextFunction) => {
+  if (mongoose.connection.readyState !== 1) return res.status(503).json({ ok: false, error: '数据库暂时不可用，请稍后重试' });
+  next();
+});
+app.param('id', (_req: Request, res: Response, next: NextFunction, id: string) => {
+  if (!mongoose.isObjectIdOrHexString(id)) return res.status(400).json({ ok: false, error: '无效的记录 ID' });
+  next();
+});
 
 const uploadDir = path.join(__dirname, '../uploads');
 if (!fs.existsSync(uploadDir)) {
@@ -140,6 +152,11 @@ app.post('/api/ai/test', async (req: Request, res: Response) => {
     });
   }
 });
+
+app.post('/api/upload/image-url', imageUrlUploadHandler({
+  configured: () => !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET),
+  upload: (url, options) => cloudinary.uploader.upload(url, options),
+}));
 
 app.post('/api/upload/image', upload.single('file'), async (req: Request, res: Response) => {
   const file = (req as any).file as Express.Multer.File | undefined;
@@ -417,7 +434,7 @@ app.post('/api/ai/extract', async (req: Request, res: Response) => {
 
 app.get('/api/ai/history', async (_req: Request, res: Response) => {
   try {
-    const list = await AIHistory.find({}, { filename: 1, createdAt: 1 }).sort({ createdAt: -1 }).lean();
+    const list = await AIHistory.find({}, { filename: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(100).lean();
     res.json({ ok: true, list });
   } catch (e) {
     console.error(e);
@@ -426,33 +443,34 @@ app.get('/api/ai/history', async (_req: Request, res: Response) => {
 });
 
 app.get('/api/periods', async (_req: Request, res: Response) => {
-  const list = await ArtPeriod.find().sort({ startYear: 1 });
+  const list = await ArtPeriod.find().sort({ startYear: 1 }).lean();
   res.json({ ok: true, list });
 });
 app.post('/api/periods', async (req: Request, res: Response) => {
-  const p = await ArtPeriod.create(req.body);
+  const p = await ArtPeriod.create(periodInput(req.body || {}));
   res.json({ ok: true, item: p });
 });
 app.put('/api/periods/:id', async (req: Request, res: Response) => {
-  const p = await ArtPeriod.findByIdAndUpdate(req.params.id, req.body, { new: true });
+  const p = await ArtPeriod.findByIdAndUpdate(req.params.id, periodInput(req.body || {}), { new: true, runValidators: true });
   if (!p) return res.status(404).json({ ok: false, error: 'not found' });
   res.json({ ok: true, item: p });
 });
 app.delete('/api/periods/:id', async (req: Request, res: Response) => {
   await ArtPeriod.findByIdAndDelete(req.params.id);
+  await Artwork.updateMany({ periodId: req.params.id }, { $set: { periodId: null } });
   res.json({ ok: true });
 });
 
 app.get('/api/artworks', async (_req: Request, res: Response) => {
-  const list = await Artwork.find().sort({ year: 1 });
+  const list = await Artwork.find().sort({ year: 1 }).lean();
   res.json({ ok: true, list });
 });
 app.post('/api/artworks', async (req: Request, res: Response) => {
-  const a = await Artwork.create(req.body);
+  const a = await Artwork.create(artworkInput(req.body || {}));
   res.json({ ok: true, item: a });
 });
 app.put('/api/artworks/:id', async (req: Request, res: Response) => {
-  const a = await Artwork.findByIdAndUpdate(req.params.id, req.body, { new: true });
+  const a = await Artwork.findByIdAndUpdate(req.params.id, artworkInput(req.body || {}), { new: true, runValidators: true });
   if (!a) return res.status(404).json({ ok: false, error: 'not found' });
   res.json({ ok: true, item: a });
 });
@@ -497,6 +515,14 @@ async function seedHandler(_req: Request, res: Response) {
 app.post('/api/seed', seedHandler);
 app.get('/api/seed', seedHandler);
 
-app.listen(PORT, () => {
+app.use((error: Error, _req: Request, res: Response, _next: NextFunction) => {
+  if (error instanceof InputError || error instanceof mongoose.Error.ValidationError || error instanceof mongoose.Error.CastError || error instanceof SyntaxError) {
+    return res.status(400).json({ ok: false, error: error.message });
+  }
+  console.error('[API]', error.message);
+  res.status(500).json({ ok: false, error: '服务器暂时无法完成请求，请稍后重试' });
+});
+
+app.listen(PORT, process.env.HOST || '0.0.0.0', () => {
   console.log(`后端服务器运行在 http://localhost:${PORT}`);
 });

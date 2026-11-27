@@ -1,0 +1,31 @@
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import EraRail from './EraRail';
+import { ArtPeriod } from '../types/timeline';
+const era = (id: string): ArtPeriod => ({ id, name: id, startYear: 0, endYear: 100, color: '', imageUrl: '', description: '', kind: 'era' });
+beforeAll(() => { window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver; });
+const props = { minYear: 0, maxYear: 100, firstYear: 0, lastYear: 100, yearToPercent: (year: number) => year, formatYear: String };
+test('the entire era interval is the interaction target and its label does not double-trigger', () => {
+  const select = jest.fn();
+  render(<EraRail {...props} periods={[era('Era A')]} onSelectPeriod={select} />);
+  const band = screen.getByRole('button', { name: 'Era A' });
+  expect(band).toHaveClass('era-band');
+  expect(band).toHaveStyle({ height: '100%' });
+  fireEvent.click(band);
+  expect(select).toHaveBeenCalledTimes(1);
+  fireEvent.click(band.querySelector('.era-band-name')!);
+  expect(select).toHaveBeenCalledTimes(2);
+  fireEvent.keyDown(band, { key: 'Enter' });
+  fireEvent.keyDown(band, { key: ' ' });
+  expect(select).toHaveBeenCalledTimes(4);
+});
+test.each([3, 4])('%i overlapping eras stay separate and the current-era summary is one compact block', count => {
+  const periods = Array.from({ length: count }, (_, i) => era(`Era ${i}`));
+  const { container } = render(<EraRail {...props} periods={periods} />);
+  const bands = screen.getAllByRole('button');
+  expect(bands).toHaveLength(count);
+  expect(new Set(bands.map(band => band.getAttribute('data-lane'))).size).toBe(count);
+  bands.forEach(band => expect(band).toHaveAttribute('data-lanes', String(count)));
+  expect(container.querySelectorAll('.era-context-names')).toHaveLength(1);
+  expect(container.querySelector('.era-context-names')).toHaveAttribute('title', periods.map(period => period.name).join(' · '));
+});

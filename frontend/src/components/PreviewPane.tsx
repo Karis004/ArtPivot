@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import './PreviewPane.css';
 import { ArtPeriod, Artwork } from '../types/timeline';
 import { markdownToHtml } from '../utils/markdown';
+import DetailMetadata from './DetailMetadata';
+import { References } from './References';
 
 export type PreviewDetail =
   | { type: 'artwork'; artwork: Artwork; period?: ArtPeriod }
@@ -17,7 +19,16 @@ interface Props {
 }
 
 const PreviewPane: React.FC<Props> = ({ open, detail, formatYear, onClose, onSwitchToModal, onEdit }) => {
-  if (!open || !detail) return null;
+  const previous = useRef(detail);
+  if (detail) previous.current = detail;
+  const [present, setPresent] = useState(open);
+  useEffect(() => {
+    if (open) { setPresent(true); return; }
+    const timer = setTimeout(() => setPresent(false), 240);
+    return () => clearTimeout(timer);
+  }, [open]);
+  const shown = detail || previous.current;
+  if ((!open && !present) || !shown) return null;
 
   const renderArtwork = (art: Artwork, period?: ArtPeriod) => (
     <div className="ppane-body">
@@ -30,16 +41,11 @@ const PreviewPane: React.FC<Props> = ({ open, detail, formatYear, onClose, onSwi
       </div>
       <div className="ppane-content">
         <h3 className="ppane-title">{art.title}</h3>
-        <div className="ppane-meta">
-          {art.artist && <span className="ppane-chip">{art.artist}</span>}
-          <span className="ppane-chip">{formatYear(art.year)}</span>
-          {period && (
-            <span className="ppane-chip ppane-chip--period" style={{ background: period.color }}>{period.name}</span>
-          )}
-        </div>
+        <DetailMetadata artist={art.artist} date={formatYear(art.year)} period={period?.name} />
         {art.description && (
           <div className="ppane-desc" dangerouslySetInnerHTML={{ __html: markdownToHtml(art.description) }} />
         )}
+        <References items={art.references} />
       </div>
     </div>
   );
@@ -55,26 +61,25 @@ const PreviewPane: React.FC<Props> = ({ open, detail, formatYear, onClose, onSwi
       </div>
       <div className="ppane-content">
         <h3 className="ppane-title">{p.name}</h3>
-        <div className="ppane-meta">
-          <span className="ppane-chip">{formatYear(p.startYear)} - {formatYear(p.endYear)}</span>
-        </div>
+        <DetailMetadata date={p.startYear === p.endYear ? formatYear(p.startYear) : `${formatYear(p.startYear)} – ${formatYear(p.endYear)}`} />
         {p.description && (
           <div className="ppane-desc" dangerouslySetInnerHTML={{ __html: markdownToHtml(p.description) }} />
         )}
+        <References items={p.references} />
       </div>
     </div>
   );
 
   return (
-    <aside className="preview-pane" aria-label="预览面板" style={{ transform: 'translateX(0)', transition: 'transform 200ms ease, opacity 200ms ease', opacity: 1 }}>
+    <aside className={`preview-pane ${open ? 'is-open' : 'is-closing'}`} aria-label="Details panel" aria-hidden={!open}>
       <div className="ppane-header">
         <div className="ppane-actions">
-          <button className="ppane-btn ppane-btn--ghost" onClick={onEdit} title="编辑并在弹窗中打开">编辑</button>
-          <button className="ppane-btn" onClick={onSwitchToModal} title="切换为弹窗显示">弹窗显示</button>
-          <button className="ppane-btn ppane-btn--ghost" onClick={onClose} title="清除选择">关闭</button>
+          <button className="ppane-btn ppane-btn--ghost" disabled={!open} onClick={onEdit} title="Edit">Edit</button>
+          <button className="ppane-btn" disabled={!open} onClick={onSwitchToModal} title="Open details">Open details</button>
+          <button className="ppane-btn ppane-btn--ghost" disabled={!open} onClick={onClose} title="Close">Close</button>
         </div>
       </div>
-      {detail.type === 'artwork' ? renderArtwork(detail.artwork, detail.period) : renderPeriod(detail.period)}
+      {shown.type === 'artwork' ? renderArtwork(shown.artwork, shown.period) : renderPeriod(shown.period)}
     </aside>
   );
 };

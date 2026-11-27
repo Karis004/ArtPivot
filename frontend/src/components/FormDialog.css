@@ -1,0 +1,42 @@
+.form-dialog-overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: #0006; animation: form-shade-in 180ms ease-out both; }
+.form-dialog { width: min(540px, calc(100vw - 96px)); max-height: min(680px, calc(100vh - 112px)); display: flex; flex-direction: column; background: #f9f9f6; color: #222; text-align: left; animation: form-panel-in 220ms cubic-bezier(.2,.7,.2,1) both; }
+.form-dialog-wide { width: min(700px, calc(100vw - 96px)); }
+.form-dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 26px 28px 20px; border-bottom: 1px solid #e3e3dd; }
+.form-dialog-heading h2 { margin: 0; font-size: 22px; font-weight: 400; font-family: 'Gloock', Georgia, serif; }
+.form-note { margin: 9px 0 0; color: #777; font-size: 12px; line-height: 1.6; }
+.form-dialog-close { border: 0; background: transparent; color: #555; font-size: 24px; line-height: 1; cursor: pointer; padding: 0 2px; }
+.form-dialog-body { padding: 24px 28px; min-height: 0; overflow: auto; }
+.form-dialog-footer { padding: 16px 28px 22px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; border-top: 1px solid #e3e3dd; }
+.form-dialog .form-row { margin: 0 0 18px; gap: 7px; }
+.form-dialog .form-row:last-child { margin-bottom: 0; }
+.form-dialog label, .form-dialog legend { font-size: 12px; color: #555; }
+.form-dialog input:not([type="radio"]):not([type="checkbox"]), .form-dialog textarea, .form-dialog select { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 10px; border: 1px solid #d8d8d1; border-radius: 0; background: #fff; color: #222; font: inherit; font-size: 13px; }
+.form-dialog textarea { resize: vertical; min-height: 88px; max-height: 230px; line-height: 1.6; }
+.form-dialog input:focus-visible, .form-dialog textarea:focus-visible, .form-dialog select:focus-visible, .form-dialog button:focus-visible { outline: 1px solid #555; outline-offset: 2px; }
+.form-dialog .btn { font-weight: 400; font-size: 12px; padding: 8px 14px; border-radius: 0; background: transparent; }
+.form-dialog .btn.primary { background: #1c1c1c; border-color: #1c1c1c; color: #fff; }
+.form-dialog .btn.secondary { border-color: #d8d8d1; }
+.form-dialog button:disabled { opacity: .45; cursor: default; }
+.form-dialog .btn:disabled { opacity: 1; background: #edede7; color: #99998f; border-color: #deded6; cursor: default; }
+.form-dialog .btn.primary:disabled { background: #e3e3dc; color: #92928a; border-color: #deded6; }
+.form-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.form-choice { border: 0; padding: 0; margin: 0 0 18px; display: flex; gap: 18px; }
+.form-choice legend { margin-bottom: 10px; }
+.form-choice label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.form-choice input { accent-color: #333; }
+.form-dialog .form-error { color: #9d3434; font-size: 12px; line-height: 1.6; margin: 0; width: 100%; }
+.form-status { font-size: 12px; color: #555; margin: 0; width: 100%; }
+.form-image-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.form-file-name { align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #777; }
+.import-history { margin-top: 22px; border-top: 1px solid #e3e3dd; padding-top: 16px; font-size: 12px; color: #666; }
+.import-history summary { cursor: pointer; }
+.import-history ul { padding: 0; margin: 12px 0 0; list-style: none; max-height: 130px; overflow: auto; }
+.import-history li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; }
+.import-review { margin-top: 22px; }
+.import-review h3 { font-size: 13px; font-weight: 500; margin: 16px 0 8px; }
+.import-review-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e3e3dd; font-size: 12px; }
+.import-review-row span { overflow-wrap: anywhere; }
+.import-review-row select { width: 110px; flex-shrink: 0; }
+@keyframes form-shade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes form-panel-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .form-dialog-overlay, .form-dialog { animation: none; } }

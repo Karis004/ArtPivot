@@ -10,7 +10,9 @@
     "frontend": "npm run start --prefix frontend",
     "backend": "npm run dev --prefix backend",
     "build": "npm run build --prefix frontend && npm run build --prefix backend",
-    "dev": "concurrently \"npm run frontend\" \"npm run backend\""
+    "dev": "concurrently \"npm run frontend\" \"npm run backend\"",
+    "test": "npm run test --workspace frontend -- --watchAll=false --runInBand && npm run test --workspace backend",
+    "preview": "node scripts/preview.cjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

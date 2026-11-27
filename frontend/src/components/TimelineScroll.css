@@ -1,0 +1,15 @@
+.timeline-controls { position: fixed; right: 8px; top: calc(52px + (100vh - 52px) * .12); z-index: 10; display: flex; flex-direction: column; align-items: center; gap: 24px; width: 40px; color: #45443f; }
+.timeline-controls .timeline-zoom { position: static; transform: none; }
+.timeline-controls .timeline-zoom-track { height: clamp(64px, 14vh, 120px); }
+.timeline-scroll { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.timeline-scroll button { width: 24px; height: 22px; padding: 0; border: 0; background: transparent; color: inherit; font-size: 13px; cursor: pointer; opacity: .6; }
+.timeline-scroll button:hover { opacity: 1; }
+.timeline-scroll button:disabled { opacity: .25; cursor: default; }
+.timeline-scroll-track { position: relative; width: 24px; height: clamp(80px, 22vh, 200px); }
+.timeline-scroll-track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; appearance: none; -webkit-appearance: none; writing-mode: vertical-lr; direction: ltr; cursor: ns-resize; }
+.timeline-scroll-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 16px; border: 0; }
+.timeline-scroll-track input::-moz-range-thumb { width: 10px; height: 16px; border: 0; }
+.timeline-scroll-rail { position: absolute; top: 8px; bottom: 8px; left: 50%; width: 1px; background: #8b89804d; pointer-events: none; }
+.timeline-scroll-thumb { position: absolute; left: 50%; width: 3px; min-height: 12px; border-radius: 2px; background: #66645b; }
+.timeline-scroll-track:focus-within .timeline-scroll-thumb { outline: 1px solid #777; outline-offset: 3px; }
+.timeline-scroll button:focus-visible { outline: 1px solid #777; outline-offset: 1px; }

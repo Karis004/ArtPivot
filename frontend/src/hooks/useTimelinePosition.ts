@@ -5,6 +5,8 @@ interface TimelinePosition {
   minYear: number;
   maxYear: number;
   totalYears: number;
+  dataMinYear: number;
+  dataMaxYear: number;
   yearToPercent: (year: number) => number;
   formatYear: (year: number) => string;
 }
@@ -15,20 +17,21 @@ export const useTimelinePosition = (periods: ArtPeriod[], artworks: Artwork[]): 
     const allYears = [
       ...periods.flatMap(p => [p.startYear, p.endYear]),
       ...artworks.map(a => a.year)
-    ];
+    ].filter(Number.isFinite);
     
-    const rawMinYear = Math.min(...allYears);
-    const rawMaxYear = Math.max(...allYears);
+    const rawMinYear = allYears.length ? Math.min(...allYears) : 0;
+    const rawMaxYear = allYears.length ? Math.max(...allYears) : 100;
     const rawTotalYears = rawMaxYear - rawMinYear;
     
     // 计算缓冲区域（上下各8%）
-    const bufferYears = Math.round(rawTotalYears * 0.02);
+    const bufferYears = Math.max(1, Math.round(rawTotalYears * 0.02));
     const minYear = rawMinYear - bufferYears;
     const maxYear = rawMaxYear + bufferYears;
     const totalYears = maxYear - minYear;
 
     // 核心函数：年份转百分比位置（考虑缓冲）
     const yearToPercent = (year: number): number => {
+      if (!Number.isFinite(year)) return 50;
       const rawPosition = ((year - minYear) / totalYears) * 100;
       return Math.max(0, Math.min(100, rawPosition));
     };
@@ -44,6 +47,8 @@ export const useTimelinePosition = (periods: ArtPeriod[], artworks: Artwork[]): 
       minYear,
       maxYear,
       totalYears,
+      dataMinYear: rawMinYear,
+      dataMaxYear: rawMaxYear,
       yearToPercent,
       formatYear
     };

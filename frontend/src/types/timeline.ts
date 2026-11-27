@@ -1,3 +1,5 @@
+export interface ReferenceLink { label: string; url: string; }
+
 export interface Artwork {
   id: string;
   title: string;
@@ -6,7 +8,11 @@ export interface Artwork {
   imageUrl: string;
   description: string;
   periodId: string; // 关联的艺术时期
+  references?: ReferenceLink[];
 }
+
+export type PeriodKind = 'era' | 'event';
+export type TimelineMode = 'eras' | 'classic';
 
 export interface ArtPeriod {
   id: string;
@@ -16,4 +22,6 @@ export interface ArtPeriod {
   color: string;
   description: string;
   imageUrl: string;
+  kind?: PeriodKind;
+  references?: ReferenceLink[];
 }

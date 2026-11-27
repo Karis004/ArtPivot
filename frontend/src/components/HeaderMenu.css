@@ -1,0 +1,14 @@
+.menu-container { position: relative; }
+.menu-btn { background: transparent; border: 0; cursor: pointer; padding: 8px; display: flex; flex-direction: column; justify-content: center; gap: 4px; width: 40px; height: 40px; align-items: center; }
+.menu-icon-bar { width: 15px; height: 1.5px; background: white; transition: transform 180ms ease, opacity 180ms ease; }
+.menu-btn[aria-expanded="true"] { position: relative; z-index: 101; }
+.menu-btn[aria-expanded="true"] .menu-icon-bar:first-child { transform: translateY(5.5px) rotate(45deg); }
+.menu-btn[aria-expanded="true"] .menu-icon-bar:nth-child(2) { opacity: 0; }
+.menu-btn[aria-expanded="true"] .menu-icon-bar:last-child { transform: translateY(-5.5px) rotate(-45deg); }
+.menu-backdrop { position: fixed; inset: 0; z-index: 99; }
+.menu-dropdown { position: absolute; top: calc(100% + 6px); right: 6px; z-index: 100; width: max-content; min-width: 144px; max-width: calc(100vw - 32px); padding: 6px 0; background: #f9f9f6; border: 1px solid #deded7; box-shadow: 0 8px 24px #0000000d; color: #222; text-align: left; animation: menu-appear 160ms ease-out both; }
+.menu-item { display: block; width: 100%; padding: 8px 14px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+.menu-item:hover, .menu-item:focus-visible { background: #eeeee8; outline: none; }
+.menu-divider { height: 1px; background: #e3e3dd; margin: 5px 14px; }
+@keyframes menu-appear { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .menu-dropdown { animation: none; } .menu-icon-bar { transition: none; } }

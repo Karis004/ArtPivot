@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import axios from 'axios';
-import { ArtPeriod, Artwork } from '../types/timeline';
+import { createPortal } from 'react-dom';
+import { api as axios, getErrorMessage } from '../services/api';
+import { ArtPeriod, Artwork, PeriodKind } from '../types/timeline';
+import { getPeriodKind } from '../utils/periodKinds';
 import { markdownToHtml } from '../utils/markdown';
+import DetailMetadata from './DetailMetadata';
+import ImageField from './ImageField';
+import { References, ReferenceEditor } from './References';
+import { validReferences } from '../utils/references';
 
 type DetailState =
   | { type: 'artwork'; artwork: Artwork; period?: ArtPeriod }
@@ -10,6 +16,7 @@ type DetailState =
 interface Props {
   open: boolean;
   detail?: DetailState;
+  periods?: ArtPeriod[];
   onClose: () => void;
   formatYear: (y: number) => string;
   onUpdateArtwork?: (a: Artwork) => void;
@@ -20,18 +27,47 @@ interface Props {
   onStartEditConsumed?: () => void;
 }
 
-const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpdateArtwork, onUpdatePeriod, onDeleteArtwork, onDeletePeriod, startInEdit, onStartEditConsumed }) => {
+const DetailModal: React.FC<Props> = ({ open, detail, periods = [], onClose, formatYear, onUpdateArtwork, onUpdatePeriod, onDeleteArtwork, onDeletePeriod, startInEdit, onStartEditConsumed }) => {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ea, setEa] = useState<Artwork | null>(null);
   const [ep, setEp] = useState<ArtPeriod | null>(null);
   const [uploadingA, setUploadingA] = useState(false);
   const [uploadingP, setUploadingP] = useState(false);
-  const fileInputA = useRef<HTMLInputElement | null>(null);
-  const fileInputP = useRef<HTMLInputElement | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const zoomRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const zoomCloseRef = useRef<HTMLButtonElement | null>(null);
+  const backdropPress = useRef<boolean | undefined>(undefined);
   const artworkDescRef = useRef<HTMLTextAreaElement | null>(null);
   const periodDescRef = useRef<HTMLTextAreaElement | null>(null);
+  const mediaItem = detail?.type === 'artwork' ? (editing ? ea : detail.artwork) : (editing ? ep : detail?.period);
+  const imageUrl = mediaItem?.imageUrl || '';
+  const imageTitle = detail?.type === 'artwork' ? (editing ? ea?.title : detail.artwork.title) : (editing ? ep?.name : detail?.period.name);
+
+  useEffect(() => setImageFailed(false), [imageUrl]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButtonRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    zoomCloseRef.current?.focus();
+    return () => previousFocus?.focus();
+  }, [previewOpen]);
 
   type FormatAction = 'bold' | 'italic' | 'ul' | 'ol' | 'quote';
 
@@ -52,26 +88,26 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
 
     switch (action) {
       case 'bold': {
-        const content = withFallback(selected, '加粗文本');
+        const content = withFallback(selected, 'Bold text');
         replacement = `**${content}**`;
         nextStart = start + 2;
         nextEnd = nextStart + content.length;
         break;
       }
       case 'italic': {
-        const content = withFallback(selected, '斜体文本');
+        const content = withFallback(selected, 'Italic text');
         replacement = `_${content}_`;
         nextStart = start + 1;
         nextEnd = nextStart + content.length;
         break;
       }
       case 'ul': {
-        const lines = withFallback(selected, '列表项').split('\n');
+        const lines = withFallback(selected, 'List item').split('\n');
         const formatted = lines
           .map(line => {
             const trimmed = line.trim();
             const clean = trimmed.replace(/^[-*+]\s+/, '');
-            return `- ${clean || '列表项'}`;
+            return `- ${clean || 'List item'}`;
           })
           .join('\n');
         replacement = formatted;
@@ -80,12 +116,12 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
         break;
       }
       case 'ol': {
-        const lines = withFallback(selected, '列表项').split('\n');
+        const lines = withFallback(selected, 'List item').split('\n');
         const formatted = lines
           .map((line, index) => {
             const trimmed = line.trim();
             const clean = trimmed.replace(/^\d+\.\s+/, '');
-            return `${index + 1}. ${clean || '列表项'}`;
+            return `${index + 1}. ${clean || 'List item'}`;
           })
           .join('\n');
         replacement = formatted;
@@ -94,8 +130,8 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
         break;
       }
       case 'quote': {
-        const lines = withFallback(selected, '引用内容').split('\n');
-        const formatted = lines.map(line => `> ${line.trim() || '引用内容'}`).join('\n');
+        const lines = withFallback(selected, 'Quote').split('\n');
+        const formatted = lines.map(line => `> ${line.trim() || 'Quote'}`).join('\n');
         replacement = formatted;
         nextStart = start;
         nextEnd = start + formatted.length;
@@ -133,7 +169,7 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
   };
   const handleDelete = async () => {
     if (!ea) return;
-    const ok = window.confirm('确定要删除该画作吗？');
+    const ok = window.confirm('Delete this artwork?');
     if (!ok) return;
     try {
       setBusy(true);
@@ -142,10 +178,10 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
         onDeleteArtwork && onDeleteArtwork(ea.id);
         onClose();
       } else {
-        alert('删除失败');
+        alert('Delete failed');
       }
     } catch (e: any) {
-      alert('删除失败：' + (e?.response?.data?.error || e?.message));
+      alert('Delete failed: ' + getErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -153,7 +189,7 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
 
   const handleDeletePeriod = async () => {
     if (!ep) return;
-    const ok = window.confirm('确定要删除该流派吗？相关画作将不再关联该流派，但不会被删除。');
+    const ok = window.confirm('Delete this era or event? Its artworks will be kept.');
     if (!ok) return;
     try {
       setBusy(true);
@@ -162,10 +198,10 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
         onDeletePeriod && onDeletePeriod(ep.id);
         onClose();
       } else {
-        alert('删除失败');
+        alert('Delete failed');
       }
     } catch (e: any) {
-      alert('删除失败：' + (e?.response?.data?.error || e?.message));
+      alert('Delete failed: ' + getErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -174,11 +210,28 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.repeat) return;
+        if (previewOpen) setPreviewOpen(false);
+        else onClose();
+      }
+      if (e.key === 'Tab') {
+        const scope = previewOpen ? zoomRef.current : dialogRef.current;
+        const controls = Array.from(scope?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]') || [])
+          .filter(element => getComputedStyle(element).display !== 'none');
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (first && (e.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, previewOpen]);
 
   useEffect(() => {
     if (!open) {
@@ -186,9 +239,11 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
       return;
     }
     setBusy(false);
+    setSaveError('');
+    setPreviewOpen(false);
     if (detail?.type === 'artwork') setEa(detail.artwork);
     else setEa(null);
-    if (detail?.type === 'period') setEp(detail.period);
+    if (detail?.type === 'period') setEp({ ...detail.period, kind: getPeriodKind(detail.period) });
     else setEp(null);
     setEditing(false);
   }, [detail, open]);
@@ -203,15 +258,11 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
   if (!open || !detail) return null;
 
   const renderMedia = () => {
-    if (detail.type === 'artwork' && (editing ? ea?.imageUrl : detail.artwork.imageUrl)) {
+    if (imageUrl && !imageFailed) {
       return (
-        <img
-          src={editing ? ea?.imageUrl : detail.artwork.imageUrl}
-          alt={editing ? ea?.title || '' : detail.artwork.title}
-          className="detail-media-img"
-          style={{ cursor: 'pointer' }}
-          onClick={() => setPreviewOpen(true)}
-        />
+        <button type="button" className="detail-image-button" aria-label={`View image: ${imageTitle || 'Image'}`} onClick={() => setPreviewOpen(true)}>
+          <img src={imageUrl} alt={imageTitle || ''} className="detail-media-img" decoding="async" onError={() => setImageFailed(true)} />
+        </button>
       );
     }
     // Period 或无图时的占位
@@ -225,117 +276,61 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
   const renderContent = () => {
     if (detail.type === 'artwork') {
       const a = editing && ea ? ea : detail.artwork;
-      const p = detail.period;
+      const p = periods.find(period => period.id === a.periodId) || (detail.period?.id === a.periodId ? detail.period : undefined);
       return (
         <div className="detail-content-inner">
           {editing ? (
             <>
               <div className="form-row">
-                <label>标题</label>
-                <input value={a.title} onChange={e => setEa({ ...(a as Artwork), title: e.target.value })} />
+                <label htmlFor="edit-art-title">Title</label>
+                <input id="edit-art-title" disabled={busy} value={a.title} onChange={e => setEa({ ...a, title: e.target.value })} />
               </div>
+              <div className="detail-editor-columns"><div className="form-row">
+                <label htmlFor="edit-art-artist">Artist</label>
+                <input id="edit-art-artist" disabled={busy} value={a.artist} onChange={e => setEa({ ...a, artist: e.target.value })} />
+              </div><div className="form-row">
+                <label htmlFor="edit-art-year">Year</label>
+                <input id="edit-art-year" disabled={busy} type="number" step="1" value={Number.isNaN(a.year) ? '' : a.year} onChange={e => setEa({ ...a, year: e.target.value === '' ? NaN : Number(e.target.value) })} />
+              </div></div>
+              <div className="form-row"><label htmlFor="edit-art-era">Era</label><select id="edit-art-era" disabled={busy} value={a.periodId} onChange={event => setEa({ ...a, periodId: event.target.value })}>
+                <option value="">None</option>
+                {periods.filter(period => getPeriodKind(period) === 'era' || period.id === a.periodId).map(period => <option key={period.id} value={period.id}>{period.name}</option>)}
+                {a.periodId && !periods.some(period => period.id === a.periodId) && <option value={a.periodId}>{detail.period?.name || 'Current era'}</option>}
+              </select></div>
+              <ImageField id="edit-art-image" value={a.imageUrl} onChange={imageUrl => setEa(previous => previous ? { ...previous, imageUrl } : previous)} onBusy={setUploadingA} disabled={busy || uploadingA || uploadingP} showRemove />
               <div className="form-row">
-                <label>作者</label>
-                <input value={a.artist} onChange={e => setEa({ ...(a as Artwork), artist: e.target.value })} />
-              </div>
-              <div className="form-row">
-                <label>
-                  年份
-                  <span
-                    title="年份为数字：正数表示公元 (AD)，负数表示公元前 (BC)。"
-                    style={{ marginLeft: 6, display: 'inline-flex', width: 16, height: 16, borderRadius: '50%', border: '1px solid #9aa4b2', color: '#6b7280', fontSize: 11, alignItems: 'center', justifyContent: 'center', cursor: 'help' }}
-                  >i</span>
-                </label>
-                <input type="number" value={a.year} onChange={e => setEa({ ...(a as Artwork), year: Number(e.target.value || 0) })} />
-              </div>
-              <div className="form-row">
-                <label>图片 URL</label>
-                <div
-                  onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
-                  onDrop={async (e) => {
-                    e.preventDefault(); e.stopPropagation();
-                    const f = e.dataTransfer.files && e.dataTransfer.files[0];
-                    if (!f) return;
-                    setUploadingA(true);
-                    try {
-                      const form = new FormData();
-                      form.append('file', f);
-                      const res = await axios.post('/api/upload/image', form, {
-                        headers: { 'Content-Type': 'multipart/form-data' },
-                        maxBodyLength: 20 * 1024 * 1024,
-                      });
-                      if (res.data?.ok && res.data?.url) setEa({ ...(a as Artwork), imageUrl: res.data.url });
-                    } catch (err: any) {
-                      alert(err?.response?.data?.error || err?.message || '上传失败');
-                    } finally {
-                      setUploadingA(false);
-                    }
-                  }}
-                  style={{ display: 'flex', gap: 8, border: '1px dashed #d1d5db', padding: 8, borderRadius: 6 }}
-                  title="可拖拽图片到此上传"
-                >
-                  <input style={{ flex: 1 }} value={a.imageUrl} onChange={e => setEa({ ...(a as Artwork), imageUrl: e.target.value })} placeholder="https://..." />
-                  <input ref={fileInputA} type="file" accept="image/*" style={{ display: 'none' }} onChange={async (e) => {
-                    const f = e.target.files && e.target.files[0];
-                    if (!f) return;
-                    setUploadingA(true);
-                    try {
-                      const form = new FormData();
-                      form.append('file', f);
-                      const res = await axios.post('/api/upload/image', form, {
-                        headers: { 'Content-Type': 'multipart/form-data' },
-                        maxBodyLength: 20 * 1024 * 1024,
-                      });
-                      if (res.data?.ok && res.data?.url) setEa({ ...(a as Artwork), imageUrl: res.data.url });
-                    } catch (err: any) {
-                      alert(err?.response?.data?.error || err?.message || '上传失败');
-                    } finally {
-                      setUploadingA(false);
-                      if (fileInputA.current) fileInputA.current.value = '';
-                    }
-                  }} />
-                  <button className="btn" disabled={uploadingA} onClick={() => fileInputA.current?.click()}>{uploadingA ? '上传中…' : '上传图片'}</button>
-                  <button className="btn" onClick={() => setEa({ ...(a as Artwork), imageUrl: '' })}>移除图片</button>
-                </div>
-              </div>
-              <div className="form-row">
-                <label>描述</label>
+                <label htmlFor="edit-art-notes">Notes</label>
                 <div className="markdown-editor">
                   <div className="markdown-toolbar">
-                    <button type="button" onClick={() => applyFormatting('artwork', 'bold')} title="加粗">
+                    <button type="button" onClick={() => applyFormatting('artwork', 'bold')} title="Bold">
                       <span style={{ fontWeight: 700 }}>B</span>
                     </button>
-                    <button type="button" onClick={() => applyFormatting('artwork', 'italic')} title="斜体">
+                    <button type="button" onClick={() => applyFormatting('artwork', 'italic')} title="Italic">
                       <span style={{ fontStyle: 'italic' }}>I</span>
                     </button>
-                    <button type="button" onClick={() => applyFormatting('artwork', 'ul')} title="无序列表">•</button>
-                    <button type="button" onClick={() => applyFormatting('artwork', 'ol')} title="有序列表">1.</button>
-                    <button type="button" onClick={() => applyFormatting('artwork', 'quote')} title="引用">“</button>
+                    <button type="button" onClick={() => applyFormatting('artwork', 'ul')} title="Bullet list">•</button>
+                    <button type="button" onClick={() => applyFormatting('artwork', 'ol')} title="Numbered list">1.</button>
+                    <button type="button" onClick={() => applyFormatting('artwork', 'quote')} title="Quote">“</button>
                   </div>
                   <textarea
                     ref={artworkDescRef}
+                    id="edit-art-notes" disabled={busy}
                     className="markdown-editor__textarea markdown-editor__textarea--artwork"
                     value={a.description || ''}
                     onChange={e => setEa({ ...(a as Artwork), description: e.target.value })}
                   />
                 </div>
               </div>
+              <ReferenceEditor items={a.references || []} disabled={busy} onChange={references => setEa(previous => previous ? { ...previous, references } : previous)} />
             </>
           ) : (
             <>
               <h2 className="detail-title">{a.title}</h2>
-              <div className="detail-meta">
-                <span className="meta-chip">{formatYear(a.year)}</span>
-                {a.artist && <span className="meta-chip">{a.artist}</span>}
-                {p && (
-                  <span className="meta-chip meta-chip--period" style={{ background: p.color, color: '#fff' }}>
-                    {p.name}
-                  </span>
-                )}
-              </div>
+              <DetailMetadata artist={a.artist} date={formatYear(a.year)} period={p?.name} />
               {a.description && (
                 <div className="detail-desc" dangerouslySetInnerHTML={{ __html: markdownToHtml(a.description) }} />
               )}
+              <References items={a.references} />
             </>
           )}
         </div>
@@ -347,117 +342,61 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
         {editing ? (
           <>
             <div className="form-row">
-              <label>名称</label>
-              <input value={p.name} onChange={e => setEp({ ...(p as ArtPeriod), name: e.target.value })} />
+              <label htmlFor="edit-period-kind">Type</label>
+              <select id="edit-period-kind" disabled={busy} value={getPeriodKind(p)} onChange={event => setEp({ ...p, kind: event.target.value as PeriodKind })}>
+                <option value="era">Era / movement</option>
+                <option value="event">Event / person</option>
+              </select>
             </div>
             <div className="form-row">
-              <label>
-                开始年份
-                <span
-                  title="开始/结束年份均为数字：正数表示公元 (AD)，负数表示公元前 (BC)。"
-                  style={{ marginLeft: 6, display: 'inline-flex', width: 16, height: 16, borderRadius: '50%', border: '1px solid #9aa4b2', color: '#6b7280', fontSize: 11, alignItems: 'center', justifyContent: 'center', cursor: 'help' }}
-                >i</span>
-              </label>
-              <input type="number" value={p.startYear} onChange={e => setEp({ ...(p as ArtPeriod), startYear: Number(e.target.value || 0) })} />
+              <label htmlFor="edit-period-name">Name</label>
+              <input id="edit-period-name" disabled={busy} value={p.name} onChange={e => setEp({ ...p, name: e.target.value })} />
             </div>
+            <div className="detail-editor-columns"><div className="form-row">
+              <label htmlFor="edit-period-start">Start year</label>
+              <input id="edit-period-start" disabled={busy} type="number" step="1" value={Number.isNaN(p.startYear) ? '' : p.startYear} onChange={e => setEp({ ...p, startYear: e.target.value === '' ? NaN : Number(e.target.value) })} />
+            </div><div className="form-row">
+              <label htmlFor="edit-period-end">End year</label>
+              <input id="edit-period-end" disabled={busy} type="number" step="1" value={Number.isNaN(p.endYear) ? '' : p.endYear} onChange={e => setEp({ ...p, endYear: e.target.value === '' ? NaN : Number(e.target.value) })} />
+            </div></div>
             <div className="form-row">
-              <label>
-                结束年份
-                <span
-                  title="开始/结束年份均为数字：正数表示公元 (AD)，负数表示公元前 (BC)。"
-                  style={{ marginLeft: 6, display: 'inline-flex', width: 16, height: 16, borderRadius: '50%', border: '1px solid #9aa4b2', color: '#6b7280', fontSize: 11, alignItems: 'center', justifyContent: 'center', cursor: 'help' }}
-                >i</span>
-              </label>
-              <input type="number" value={p.endYear} onChange={e => setEp({ ...(p as ArtPeriod), endYear: Number(e.target.value || 0) })} />
+              <label htmlFor="edit-period-color">Color</label>
+              <input id="edit-period-color" disabled={busy} value={p.color} onChange={e => setEp({ ...p, color: e.target.value })} />
             </div>
+            <ImageField id="edit-period-image" value={p.imageUrl || ''} onChange={imageUrl => setEp(previous => previous ? { ...previous, imageUrl } : previous)} onBusy={setUploadingP} disabled={busy || uploadingA || uploadingP} showRemove />
             <div className="form-row">
-              <label>颜色</label>
-              <input value={p.color} onChange={e => setEp({ ...(p as ArtPeriod), color: e.target.value })} />
-            </div>
-            <div className="form-row">
-              <label>封面图片</label>
-              <div
-                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
-                onDrop={async (e) => {
-                  e.preventDefault(); e.stopPropagation();
-                  const f = e.dataTransfer.files && e.dataTransfer.files[0];
-                  if (!f) return;
-                  setUploadingP(true);
-                  try {
-                    const form = new FormData();
-                    form.append('file', f);
-                    const res = await axios.post('/api/upload/image', form, {
-                      headers: { 'Content-Type': 'multipart/form-data' },
-                      maxBodyLength: 20 * 1024 * 1024,
-                    });
-                    if (res.data?.ok && res.data?.url) setEp({ ...(p as ArtPeriod), imageUrl: res.data.url });
-                  } catch (err: any) {
-                    alert(err?.response?.data?.error || err?.message || '上传失败');
-                  } finally {
-                    setUploadingP(false);
-                  }
-                }}
-                style={{ display: 'flex', gap: 8, border: '1px dashed #d1d5db', padding: 8, borderRadius: 6 }}
-                title="可拖拽图片到此上传"
-              >
-                <input style={{ flex: 1 }} value={p.imageUrl || ''} onChange={e => setEp({ ...(p as ArtPeriod), imageUrl: e.target.value })} placeholder="https://..." />
-                <input ref={fileInputP} type="file" accept="image/*" style={{ display: 'none' }} onChange={async (e) => {
-                  const f = e.target.files && e.target.files[0];
-                  if (!f) return;
-                  setUploadingP(true);
-                  try {
-                    const form = new FormData();
-                    form.append('file', f);
-                    const res = await axios.post('/api/upload/image', form, {
-                      headers: { 'Content-Type': 'multipart/form-data' },
-                      maxBodyLength: 20 * 1024 * 1024,
-                    });
-                    if (res.data?.ok && res.data?.url) setEp({ ...(p as ArtPeriod), imageUrl: res.data.url });
-                  } catch (err: any) {
-                    alert(err?.response?.data?.error || err?.message || '上传失败');
-                  } finally {
-                    setUploadingP(false);
-                    if (fileInputP.current) fileInputP.current.value = '';
-                  }
-                }} />
-                <button className="btn" disabled={uploadingP} onClick={() => fileInputP.current?.click()}>{uploadingP ? '上传中…' : '上传图片'}</button>
-                <button className="btn" onClick={() => setEp({ ...(p as ArtPeriod), imageUrl: '' })}>移除图片</button>
-              </div>
-            </div>
-            <div className="form-row">
-              <label>描述</label>
+              <label htmlFor="edit-period-notes">Notes</label>
               <div className="markdown-editor">
                 <div className="markdown-toolbar">
-                  <button type="button" onClick={() => applyFormatting('period', 'bold')} title="加粗">
+                  <button type="button" onClick={() => applyFormatting('period', 'bold')} title="Bold">
                     <span style={{ fontWeight: 700 }}>B</span>
                   </button>
-                  <button type="button" onClick={() => applyFormatting('period', 'italic')} title="斜体">
+                  <button type="button" onClick={() => applyFormatting('period', 'italic')} title="Italic">
                     <span style={{ fontStyle: 'italic' }}>I</span>
                   </button>
-                  <button type="button" onClick={() => applyFormatting('period', 'ul')} title="无序列表">•</button>
-                  <button type="button" onClick={() => applyFormatting('period', 'ol')} title="有序列表">1.</button>
-                  <button type="button" onClick={() => applyFormatting('period', 'quote')} title="引用">“</button>
+                  <button type="button" onClick={() => applyFormatting('period', 'ul')} title="Bullet list">•</button>
+                  <button type="button" onClick={() => applyFormatting('period', 'ol')} title="Numbered list">1.</button>
+                  <button type="button" onClick={() => applyFormatting('period', 'quote')} title="Quote">“</button>
                 </div>
                 <textarea
                   ref={periodDescRef}
+                  id="edit-period-notes" disabled={busy}
                   className="markdown-editor__textarea"
                   value={p.description || ''}
                   onChange={e => setEp({ ...(p as ArtPeriod), description: e.target.value })}
                 />
               </div>
             </div>
+            <ReferenceEditor items={p.references || []} disabled={busy} onChange={references => setEp(previous => previous ? { ...previous, references } : previous)} />
           </>
         ) : (
           <>
             <h2 className="detail-title">{p.name}</h2>
-            <div className="detail-meta">
-              <span className="meta-chip" style={{ borderColor: p.color, color: p.color }}>
-                {formatYear(p.startYear)} – {formatYear(p.endYear)}
-              </span>
-            </div>
+            <DetailMetadata date={p.startYear === p.endYear ? formatYear(p.startYear) : `${formatYear(p.startYear)} – ${formatYear(p.endYear)}`} />
             {p.description && (
               <div className="detail-desc" dangerouslySetInnerHTML={{ __html: markdownToHtml(p.description) }} />
             )}
+            <References items={p.references} />
           </>
         )}
       </div>
@@ -465,73 +404,87 @@ const DetailModal: React.FC<Props> = ({ open, detail, onClose, formatYear, onUpd
   };
 
   return (
-    <div className="detail-overlay" onClick={onClose}>
-      <div className="detail-modal" onClick={(e) => e.stopPropagation()}>
-        <button className="detail-close" onClick={onClose} aria-label="Close">×</button>
+    <>
+    <div className="detail-overlay" aria-hidden={previewOpen || undefined} style={{ pointerEvents: previewOpen ? 'none' : undefined }}
+      onPointerDown={event => { backdropPress.current = event.target === event.currentTarget && !previewOpen; }}
+      onClick={event => {
+        if (event.target !== event.currentTarget || event.detail > 1 || backdropPress.current === false) return;
+        if (previewOpen) { setPreviewOpen(false); return; }
+        if (!busy && !uploadingA && !uploadingP) onClose();
+      }}>
+      <div ref={dialogRef} className={`detail-modal${editing ? ' is-editing' : ''}`} role="dialog" aria-modal="true" aria-label="Details" onClick={(e) => e.stopPropagation()}>
+        <button ref={closeButtonRef} className="detail-close" disabled={busy || uploadingA || uploadingP} onClick={onClose} aria-label="Close details">×</button>
         <div className="detail-body">
-          <div className="detail-media">
+          <figure className="detail-media">
             {renderMedia()}
-          </div>
+          </figure>
           <div className="detail-content">
             {renderContent()}
-            <div className="modal-actions" style={{ marginTop: 12, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <div className="modal-actions detail-actions">
+              {saveError && <p role="alert" className="detail-save-error">{saveError}</p>}
               {!editing ? (
                 <>
-                  <button className="btn" onClick={() => setEditing(true)}>编辑</button>
+                  <button className="btn" onClick={() => { setSaveError(''); setEditing(true); }}>Edit</button>
                   {detail.type === 'artwork' && ea && (
-                    <button className="btn btn-del" disabled={busy} onClick={handleDelete} style={{ color: '#b00020' }}>删除该画作</button>
+                    <button className="btn btn-del" disabled={busy || uploadingA || uploadingP} onClick={handleDelete} style={{ color: '#b00020' }}>Delete</button>
                   )}
                   {detail.type === 'period' && detail.period && (
-                    <button className="btn btn-del" disabled={busy} onClick={handleDeletePeriod} style={{ color: '#b00020' }}>删除该流派</button>
+                    <button className="btn btn-del" disabled={busy || uploadingA || uploadingP} onClick={handleDeletePeriod} style={{ color: '#b00020' }}>Delete</button>
                   )}
                 </>
               ) : (
                 <>
-                  <button className="btn secondary" disabled={busy} onClick={() => setEditing(false)}>取消</button>
-                  <button className="btn primary" disabled={busy} onClick={async () => {
+
+                  <button className="btn primary" disabled={busy || uploadingA || uploadingP || !validReferences((detail.type === 'artwork' ? ea?.references : ep?.references) || [])} onClick={async () => {
+                    setSaveError('');
                     if (detail.type === 'artwork' && ea) {
+                      if (!ea.title.trim() || !ea.artist.trim() || !Number.isSafeInteger(ea.year)) { setSaveError('Enter a title, artist and valid year.'); return; }
                       try {
                         setBusy(true);
-                        await axios.put(`/api/artworks/${ea.id}`, { title: ea.title, artist: ea.artist, year: ea.year, imageUrl: ea.imageUrl, description: ea.description, periodId: ea.periodId || null });
+                        const response = await axios.put(`/api/artworks/${ea.id}`, { title: ea.title, artist: ea.artist, year: ea.year, imageUrl: ea.imageUrl, description: ea.description, periodId: ea.periodId || null, references: ea.references || [] });
+                        if (!response.data?.ok) throw new Error('Save failed. Please retry.');
                         onUpdateArtwork?.(ea);
                         setEditing(false);
                       } catch (e) {
-                        alert('保存失败');
+                        setSaveError(getErrorMessage(e));
                       } finally {
                         setBusy(false);
                       }
                     } else if (detail.type === 'period' && ep) {
+                      if (!ep.name.trim() || !Number.isSafeInteger(ep.startYear) || !Number.isSafeInteger(ep.endYear) || ep.endYear < ep.startYear) { setSaveError('Check the name and date range.'); return; }
+                      if (!/^#[0-9a-f]{6}$/i.test(ep.color)) { setSaveError('Enter a six-digit hex color.'); return; }
                       try {
                         setBusy(true);
-                        await axios.put(`/api/periods/${ep.id}`, { name: ep.name, startYear: ep.startYear, endYear: ep.endYear, color: ep.color, description: ep.description, imageUrl: ep.imageUrl || '' });
+                        const response = await axios.put(`/api/periods/${ep.id}`, { name: ep.name, startYear: ep.startYear, endYear: ep.endYear, color: ep.color, description: ep.description, imageUrl: ep.imageUrl || '', kind: ep.kind, references: ep.references || [] });
+                        if (!response.data?.ok) throw new Error('Save failed. Please retry.');
                         onUpdatePeriod?.(ep);
                         setEditing(false);
                       } catch (e) {
-                        alert('保存失败');
+                        setSaveError(getErrorMessage(e));
                       } finally {
                         setBusy(false);
                       }
                     }
-                  }}>保存</button>
+                  }}>Save</button>
                 </>
               )}
             </div>
           </div>
         </div>
       </div>
-      {previewOpen && detail.type === 'artwork' && (
-        <div
-          onClick={() => setPreviewOpen(false)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 30000000, cursor: 'zoom-out' }}
-        >
-          <img
-            src={(editing ? ea?.imageUrl : detail.artwork.imageUrl) || ''}
-            alt={(editing ? ea?.title : detail.artwork.title) || ''}
-            style={{ maxWidth: '96vw', maxHeight: '96vh', objectFit: 'contain' }}
-          />
-        </div>
-      )}
     </div>
+      {previewOpen && imageUrl && !imageFailed && createPortal(
+        <div
+          ref={zoomRef}
+          className="detail-image-preview"
+          role="dialog" aria-modal="true" aria-label="Full image"
+          onClick={event => { event.stopPropagation(); setPreviewOpen(false); }}
+        >
+          <button ref={zoomCloseRef} className="detail-zoom-close" onClick={event => { event.stopPropagation(); setPreviewOpen(false); }} aria-label="Close image">×</button>
+          <img src={imageUrl} alt={imageTitle || ''} />
+        </div>, document.body
+      )}
+    </>
   );
 };
 

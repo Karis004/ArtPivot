@@ -1,0 +1,15 @@
+{
+  "periods": [
+    { "_id": "ancient", "name": "古代艺术", "startYear": -3500, "endYear": -500, "color": "#926843", "description": "只读示例数据。" },
+    { "_id": "renaissance", "name": "文艺复兴", "startYear": 1400, "endYear": 1600, "color": "#426b9c" },
+    { "_id": "high-renaissance", "name": "盛期文艺复兴", "startYear": 1490, "endYear": 1527, "color": "#61865b" },
+    { "_id": "event", "name": "单年事件", "startYear": 1503, "endYear": 1503, "color": "#a04d60" }
+  ],
+  "artworks": [
+    { "_id": "a1", "title": "古代作品（示例）", "artist": "佚名", "year": -3500, "periodId": "ancient" },
+    { "_id": "a2", "title": "蒙娜丽莎", "artist": "列奥纳多·达·芬奇", "year": 1503, "periodId": "renaissance" },
+    { "_id": "a3", "title": "同年作品 A", "artist": "示例艺术家", "year": 1503, "periodId": "renaissance" },
+    { "_id": "a4", "title": "同年作品 B", "artist": "示例艺术家", "year": 1503, "periodId": "renaissance" },
+    { "_id": "a5", "title": "相邻年份的作品", "artist": "示例艺术家", "year": 1504, "periodId": "high-renaissance" }
+  ]
+}

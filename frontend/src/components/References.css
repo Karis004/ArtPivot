@@ -1,0 +1,14 @@
+.references { margin-top: 20px; padding-top: 12px; border-top: 1px solid #e5e5df; text-align: left; }
+.references h3 { margin: 0; color: #777; font: inherit; font-size: 11px; font-weight: 400; letter-spacing: .04em; }
+.references ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.references li + li { margin-top: 6px; }
+.references a { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: #555; font-size: 12px; line-height: 1.5; text-decoration: none; overflow-wrap: anywhere; }
+.references a:hover { color: #111; text-decoration: underline; text-underline-offset: 3px; }
+.references a span { flex-shrink: 0; color: #999; font-size: 11px; }
+.references-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
+.references button { padding: 2px 0; border: 0; background: transparent; color: #666; font: inherit; font-size: 11px; cursor: pointer; }
+.references button:hover { color: #111; }
+.references button:disabled { opacity: .35; cursor: default; }
+.reference-editor-row { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr) 20px; align-items: center; gap: 6px; margin-top: 7px; }
+.references .reference-remove { font-size: 18px; }
+.references a:focus-visible, .references button:focus-visible { outline: 1px solid #777; outline-offset: 3px; }

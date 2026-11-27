@@ -1,0 +1,93 @@
+main.era-layout-main {
+  --era-preview-width: clamp(280px, 25vw, 380px);
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+/* Reserve readable era columns even while the detail pane is open. */
+.era-layout { grid-template-columns: minmax(480px, 1.25fr) 60px minmax(0, 1.75fr); }
+.era-events-sidebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(124px, 28%, 164px);
+  column-gap: 20px;
+  padding: 0 20px;
+  min-width: 0;
+}
+.era-layout .right-sidebar { padding-left: 40px; padding-right: 72px; min-width: 0; }
+.era-layout-main .preview-pane { width: var(--era-preview-width); box-sizing: border-box; }
+.era-rail { position: relative; height: 100%; min-width: 0; text-align: left; }
+
+/* Match the site's paper instead of introducing another header panel. */
+.era-context {
+  position: sticky;
+  top: var(--era-header-height, 50px);
+  z-index: 8;
+  padding: 10px 10px 18px;
+  background: repeating-linear-gradient(-45deg, #f4f4f0, #f4f4f0 13px, oklch(95% 0 0) 13px, oklch(95% 0 0) 14px);
+  mask-image: linear-gradient(#000 calc(100% - 8px), transparent);
+}
+.era-context-heading { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11px; color: #666; margin-bottom: 7px; }
+.era-context-heading span:first-child { font-size: 9px; text-transform: uppercase; letter-spacing: .1em; color: #888; }
+.era-context-heading span:last-child { font-size: 12px; color: #555; font-variant-numeric: tabular-nums; }
+.era-context-names { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; line-height: 1.45; color: #777; }
+
+.era-band { position: absolute; box-sizing: border-box; background: rgba(28, 28, 28, .035); cursor: pointer; transition: background 160ms ease; }
+.era-band:hover { background: rgba(28, 28, 28, .075); }
+.era-band:focus-visible { outline: 1px solid #666; outline-offset: -1px; }
+.era-band.is-current { background: rgba(28, 28, 28, .055); }
+.era-band.is-current:hover { background: rgba(28, 28, 28, .075); }
+.era-band.is-selected .era-band-name { text-decoration: underline; text-underline-offset: 3px; }
+.era-band-label {
+  position: sticky;
+  top: calc(var(--era-header-height, 50px) + var(--era-context-height, 80px) + 8px);
+  display: block;
+  width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  padding: 10px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #111;
+  cursor: pointer;
+  text-align: left;
+  transition: background .2s ease;
+}
+.era-band.is-narrow .era-band-name { font-size: 12px; }
+.era-band-name { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; font-family: 'Gloock', Georgia, serif; font-size: 14px; line-height: 1.4; font-weight: 400; }
+.era-band-years { display: block; font-size: 11px; color: #666; line-height: 1.4; margin-top: 7px; }
+.era-band-label.is-short { padding: 4px 8px; }
+.era-band-label.is-short .era-band-name { -webkit-line-clamp: 2; font-size: 13px; }
+.era-band-label.is-short .era-band-years { display: none; }
+.era-reading-line { position: absolute; top: var(--era-reading-top, 0px); left: -10px; width: 8px; border-top: 1px solid #777; pointer-events: none; z-index: 7; }
+
+.era-events-sidebar .periods-container { min-width: 0; }
+.era-layout .period-block { width: 100%; }
+.era-layout .period-mini-card { width: calc(100% - 14px); right: 14px; padding: 8px 0; box-sizing: border-box; background: transparent; box-shadow: none; }
+.era-layout .period-mini-card:hover { transform: translateY(-50%); }
+.era-layout .period-mini-card h4 { font-family: inherit; font-size: 12px; line-height: 1.4; letter-spacing: 0; overflow-wrap: anywhere; }
+.era-layout .period-mini-card:hover h4,
+.era-layout .event-block.is-selected h4 { text-decoration: underline; text-underline-offset: 3px; }
+.era-layout .event-block { color: #1c1c1c; opacity: 1; }
+.era-layout .event-block::before,
+.era-layout .event-block::after { content: none; }
+.event-node { position: absolute; left: 100%; top: 50%; width: 4px; height: 4px; border-radius: 50%; background: currentColor; transform: translate(-50%, -50%); }
+.event-range { position: absolute; top: 0; bottom: 0; left: 100%; border-left: 1px solid currentColor; transform: translateX(-.5px); }
+.event-range::before,
+.event-range::after { content: ''; position: absolute; left: -3px; width: 6px; border-top: 1px solid currentColor; }
+.event-range::before { top: 0; transform: translateY(-50%); }
+.event-range::after { bottom: 0; transform: translateY(50%); }
+.events-heading { position: sticky; top: var(--era-header-height, 52px); z-index: 8; padding: 10px 0 18px; font-size: 11px; color: #666; text-align: left; background: repeating-linear-gradient(-45deg, #f4f4f0, #f4f4f0 13px, oklch(95% 0 0) 13px, oklch(95% 0 0) 14px); mask-image: linear-gradient(#000 calc(100% - 8px), transparent); }
+.event-period-years { font-size: 10px; line-height: 1.4; color: #666; margin-top: 6px; overflow-wrap: anywhere; }
+.event-label-leaders { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.event-label-leaders polyline { fill: none; stroke: #1c1c1c; stroke-width: 1; opacity: .4; }
+
+/* Smaller desktop windows keep the existing slide-in detail interaction. */
+@media (max-width: 1180px) {
+  .era-layout { grid-template-columns: minmax(400px, 1.25fr) 60px minmax(0, 1.75fr); }
+  .era-events-sidebar { column-gap: 14px; padding-left: 12px; padding-right: 16px; }
+  .era-band-label { padding-left: 8px; padding-right: 8px; }
+  .era-band-name { font-size: 13px; }
+  .era-layout .right-sidebar { padding-left: 30px; padding-right: 72px; }
+}
